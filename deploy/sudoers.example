@@ -1,0 +1,21 @@
+# /etc/sudoers.d/homewatch — the only root commands homewatch needs.
+# Install:  sudo visudo -f /etc/sudoers.d/homewatch   (replace YOU with your username)
+# Drop the lines for checks/updates you don't use.
+
+# sentry scan
+YOU ALL=(root) NOPASSWD: /usr/bin/apt-get update -qq
+YOU ALL=(root) NOPASSWD: /usr/sbin/sshd -T
+YOU ALL=(root) NOPASSWD: /usr/bin/cat /etc/caddy/Caddyfile
+
+# `sec apply` for apt findings (you approve each one)
+YOU ALL=(root) NOPASSWD: /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --only-upgrade *
+
+# autoupdate: tailscale
+YOU ALL=(root) NOPASSWD: /usr/bin/apt-get update -qq -o Dir\:\:Etc\:\:sourcelist=sources.list.d/tailscale.list -o Dir\:\:Etc\:\:sourceparts=- -o APT\:\:Get\:\:List-Cleanup=0
+YOU ALL=(root) NOPASSWD: /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --only-upgrade tailscale
+
+# autoupdate: caddy (binary swap + restart; adapt runs as root to read env files)
+YOU ALL=(root) NOPASSWD: /usr/bin/cp -p /usr/bin/caddy /usr/bin/caddy.prev-*, /usr/bin/cp -p /usr/bin/caddy.prev-* /usr/bin/caddy
+YOU ALL=(root) NOPASSWD: /usr/bin/install -m 0755 -o root -g root /tmp/caddy-up-*/caddy /usr/bin/caddy
+YOU ALL=(root) NOPASSWD: /usr/bin/systemctl restart caddy
+YOU ALL=(root) NOPASSWD: /usr/bin/sh -c *caddy adapt --config *

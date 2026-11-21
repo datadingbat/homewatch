@@ -1,0 +1,30 @@
+[project]
+name = "homewatch"
+version = "0.1.0"
+description = "Home-lab uptime, security scanning and down-only Pushover alerts, built around Uptime Kuma"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "python-socketio[client]>=5",
+  "websocket-client>=1",
+]
+
+[project.optional-dependencies]
+opencode = ["pyyaml>=6"]
+
+[project.scripts]
+homewatch-alerts = "homewatch.alerts.server:main"
+homewatch-alert = "homewatch.alerts.cli:main"
+homewatch-kuma = "homewatch.kuma_sync:main"
+homewatch-hostcheck = "homewatch.hostcheck:main"
+homewatch-scan = "homewatch.sentry.scan:main"
+homewatch-autoupdate = "homewatch.autoupdate:main"
+sec = "homewatch.sentry.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["homewatch*"]

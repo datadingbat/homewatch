@@ -1,0 +1,8 @@
+[Unit]
+Description=homewatch security scan (sentry)
+
+[Service]
+Type=oneshot
+ExecStart=@VENV@/bin/homewatch-scan
+LimitNOFILE=8192
+TimeoutStartSec=45min

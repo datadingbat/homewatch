@@ -1,0 +1,190 @@
+# homewatch configuration — copy to ~/.config/homewatch/config.toml and edit.
+# install.sh does the copy for you. Re-run `homewatch-kuma` after adding monitors.
+#
+# Secrets NEVER go in this file. They live next to it, mode 600:
+#   pushover.env   PUSHOVER_TOKEN=...  PUSHOVER_USER=...
+#   secrets.env    API keys for [[sentry.app]] update checks
+# Everything below the [site] block is optional.
+
+[site]
+name = "home"
+this_host = "server"                 # what findings call the machine homewatch runs on
+lan_ip = "192.168.1.10"              # its LAN IP (certificate checks connect here)
+kuma_url = "http://127.0.0.1:3001"   # Uptime Kuma as this machine reaches it
+kuma_public_url = ""                 # URL you open in a browser (for links in alerts); blank = kuma_url
+
+# ---------------------------------------------------------------- alerts ----
+# The relay: every alert goes through it to Pushover. Kuma sends it DOWN events
+# only (no "it's back up" pings); scripts can send their own (homewatch-alert send).
+[alerts]
+title = "Homewatch"
+sound = "pushover"            # any Pushover sound name, incl. your custom uploads
+priority = "normal"           # default for script alerts: quiet | normal | high | emergency
+kuma_priority = "normal"      # Kuma DOWN alerts. "emergency" repeats until you acknowledge
+dedupe_minutes = 5            # identical alert within this window is dropped
+give_up_hours = 24            # undeliverable alerts are retried this long
+watch_kuma = true             # the relay alerts you directly if Kuma itself stops answering
+
+# ------------------------------------------------------------- hostcheck ----
+# Checked every minute; the "Host services" monitor goes DOWN listing what's wrong.
+[hostcheck]
+user_units = ["homewatch-alerts"]            # systemctl --user units
+system_units = ["docker", "ssh"]             # system units
+containers = ["homewatch-kuma"]              # docker container names
+nfs_mounts = true                            # every NFS mount answers (stat with a timeout)
+
+# -------------------------------------------------------------- monitors ----
+# Uptime Kuma checks. type: http | keyword | port | ping | dns | push
+# Optional: group, interval (s), retries, accept = ["200-299", "401"], ignore_tls
+[[monitor]]
+name = "Router"
+type = "ping"
+host = "192.168.1.1"
+group = "Network"
+
+[[monitor]]
+name = "Internet (DNS)"
+type = "dns"
+host = "example.com"
+group = "Network"
+
+[[monitor]]
+name = "NAS web UI"
+type = "http"
+url = "http://192.168.1.20:5000/"
+group = "NAS"
+
+[[monitor]]
+name = "Plex"
+type = "http"
+url = "http://192.168.1.20:32400/identity"
+group = "Media"
+
+# [[monitor]]
+# name = "Some app behind basic auth"
+# type = "http"
+# url = "http://127.0.0.1:8080/"
+# accept = ["200-299", "401"]      # 401 still proves it's answering
+# group = "Apps"
+
+[status_page]
+slug = "home"
+title = "Home"
+group_order = ["Network", "Homewatch", "NAS", "Media"]
+
+# ---------------------------------------------------------------- sentry ----
+# Nightly security & update scan. Each finding says how to fix it yourself;
+# some can be applied for you after you approve (`sec apply <#>`).
+[sentry]
+scan_hour = "04:30"
+checks = [
+  "apt",            # pending package updates, reboot needed (Debian/Ubuntu)
+  "containers",     # newer images for running docker containers
+  "listeners",      # services on this machine reachable from the LAN
+  "secret_files",   # *.env / tokens / ssh keys readable by others
+  "ssh_sudo",       # sshd password/root login, sudo NOPASSWD ALL
+  "failed_units",   # failed systemd units
+  "remote_ports",   # port scan of [[sentry.host]] machines vs. their expected ports
+  "wan",            # what the internet sees on your public IP (Shodan InternetDB)
+  "tailscale",      # expired/expiring device keys, Funnel turned on
+  "autoupdate",     # the auto-updater ran and didn't fail
+  # "brew", "caddy", "apps", "remote_reports", "opencode_permissions",
+]
+# Non-loopback listeners on this machine that are fine (as `ss -ltn` shows them,
+# or "*:PORT", "TAILSCALE:PORT", "TAILSCALE:*").
+expected_listeners = ["0.0.0.0:22", "[::]:22", "0.0.0.0:111", "[::]:111"]
+secret_globs = ["~/.config/**/*.env", "~/.config/**/*token*", "~/.ssh/id_*"]
+skip_containers = []                 # locally built images etc.
+
+# Other machines to port-scan from here. kind (for fix hints): linux | windows | synology | mac | device
+[[sentry.host]]
+name = "nas"
+ip = "192.168.1.20"
+kind = "synology"
+expected_ports = { "22" = "SSH", "139" = "SMB", "445" = "SMB", "5000" = "DSM", "5001" = "DSM (https)", "32400" = "Plex" }
+
+[[sentry.host]]
+name = "desktop"
+ip = "192.168.1.30"
+kind = "windows"
+expected_ports = {}
+
+# Internet-facing things get one level more severity, and their updates are HIGH.
+[sentry.wan]
+router = "your router's app (Port Forwarding / UPnP)"
+expected_ports = { "32400" = "Plex remote access" }   # TCP ports the internet should see
+services = { Plex = "NAS :32400, forwarded by the router" }
+packages = ["openssh-server", "openssl", "libssl3", "libssl3t64"]
+containers = []        # container names that face the internet
+sites = []             # hostnames whose certificate problems are HIGH
+
+# [sentry.caddy]                         # needs "caddy" in checks
+# caddyfile = "/etc/caddy/Caddyfile"
+# login_marker = "forward_auth"          # a site block containing this has a login in front
+# own_login_sites = ["photos.example.com"]
+
+# [[sentry.app]]                         # needs "apps" in checks: Sonarr/Radarr/Lidarr/Prowlarr...
+# name = "Sonarr"
+# host = "nas"
+# url = "http://192.168.1.20:8989"
+# api = "v3"                             # Lidarr/Prowlarr/Readarr: "v1"
+# api_key_env = "SONARR_API_KEY"         # the key itself goes in secrets.env
+
+# [sentry.plex]                          # needs "apps" in checks
+# url = "http://192.168.1.20:32400"
+# platform = "Synology (DSM 7"           # prefix of a platform in plex.tv/api/downloads/5.json, e.g. "Linux", "Windows"
+# host = "nas"
+# wan = true
+
+# [[sentry.remote_report]]               # needs "remote_reports"; see deploy/report-key.md
+# host = "media-pc"
+# ssh = "you@192.168.1.40"
+# key = "~/.ssh/homewatch_report"
+
+# sentry.opencode_projects = ["~/agents/helper"]   # needs "opencode_permissions"
+
+# Things only you can check; shown by `sec manual`.
+[[sentry.manual]]
+host = "network"
+what = "Router port forwards (internet-facing)"
+how = "Router app → Port Forwarding and UPnP: only the forwards you expect. Firmware up to date."
+
+[[sentry.manual]]
+host = "desktop"
+what = "Windows Update"
+how = "Settings → Windows Update → Check for updates. Reboot when it asks."
+
+# Latest GitHub release of something you can't version-check from here.
+# [[sentry.release_watch]]
+# host = "nas"
+# what = "Vaultwarden"
+# repo = "dani-garcia/vaultwarden"
+# wan = true
+# how = "Compare with the image tag you run; update the container if older (back up its data folder first)."
+
+# ------------------------------------------------------------ autoupdate ----
+# Hourly, no approval: only for things you want patched promptly. Each verifies
+# and rolls back on failure; the "Auto-updates" monitor goes DOWN if one fails.
+[autoupdate.tailscale]
+enabled = false
+
+[autoupdate.caddy]
+enabled = false
+plugins = []                     # e.g. ["github.com/caddy-dns/cloudflare"] (then: sudo apt-mark hold caddy)
+required_modules = []            # e.g. ["dns.providers.cloudflare"]: refuse a build without them
+check_sites = []                 # hostnames that must answer after the swap, e.g. ["example.com"]
+env_file = ""                    # sourced before `caddy adapt` if your Caddyfile uses {env.X}
+adapt_env = {}                   # e.g. { CF_API_TOKEN = "x" }: placeholders so adapt can run
+
+# A compose service whose image is pinned to x.y.z in an env file. Same major only.
+# [[autoupdate.compose]]
+# name = "mattermost"
+# dir = "~/mattermost"
+# env_file = ".env"
+# env_var = "MM_IMAGE"           # .env has MM_IMAGE=mattermost/mattermost-team-edition:10.5.2
+# service = "mattermost"
+# container = "mattermost"       # container name (so the scan doesn't also report these updates)
+# health_url = "http://127.0.0.1:8065/api/v4/system/ping"
+# health_contains = '"status":"OK"'
+# health_timeout = 300
+# postgres_container = "mattermost-db"   # pg_dump before updating (optional)

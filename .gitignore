@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+.venv/
+kuma/data/
+# never commit your real config or secrets
+config.toml
+*.env

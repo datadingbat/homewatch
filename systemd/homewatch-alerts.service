@@ -1,0 +1,12 @@
+[Unit]
+Description=homewatch alert relay (Kuma down-only webhook + script alerts -> Pushover)
+After=network-online.target
+
+[Service]
+ExecStart=@VENV@/bin/homewatch-alerts
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

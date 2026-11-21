@@ -1,0 +1,9 @@
+[Unit]
+Description=homewatch nightly security scan
+
+[Timer]
+OnCalendar=*-*-* @SCAN_HOUR@
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,7 @@
+[Unit]
+Description=homewatch auto-updates (verify + roll back)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n %t/homewatch-autoupdate.lock @VENV@/bin/homewatch-autoupdate
+TimeoutStartSec=45min

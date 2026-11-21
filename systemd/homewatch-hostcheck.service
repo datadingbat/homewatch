@@ -1,0 +1,6 @@
+[Unit]
+Description=homewatch heartbeat: services, containers and mounts on this machine
+
+[Service]
+Type=oneshot
+ExecStart=@VENV@/bin/homewatch-hostcheck
