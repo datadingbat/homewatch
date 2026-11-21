@@ -54,9 +54,19 @@ DEFAULTS: dict = {
         "app": [],                        # [[sentry.app]] *arr-style update checks
         "plex": {},                       # url, platform, host, wan
         "opencode_projects": [],
+        "sandboxed_opencode_projects": [],   # ones you run in an OS sandbox: no redirect warning
         "release_watch": [],              # [[sentry.release_watch]] host, what, repo, how, wan
         "manual": [],                     # [[sentry.manual]] host, what, how
         "scan_hour": "04:30",
+    },
+    "agent": {                            # optional sandboxed sentry chat agent (agent/sandbox)
+        "port": 4096, "listen": "127.0.0.1",
+        "opencode": "opencode",           # command or full path
+        "model": "local",                 # local | lan | cloud: where the model is
+        "model_host": "", "model_port": 1234,
+        "user": "", "data_dir": "",       # default: you, ~/.local/share/homewatch-agent
+        "broker_verbs": ["report", "wan", "finding", "manual", "accepted", "history", "autoupdates",
+                         "scan", "help", "apply", "accept", "unaccept"],
     },
     "autoupdate": {
         "tailscale": {"enabled": False},
@@ -66,7 +76,7 @@ DEFAULTS: dict = {
 }
 
 
-STRICT = ("", "site.", "alerts.", "hostcheck.", "status_page.")   # typos here are errors
+STRICT = ("", "site.", "alerts.", "hostcheck.", "status_page.", "agent.")   # typos here are errors
 
 
 def _merge(base: dict, over: dict, path="") -> dict:

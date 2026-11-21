@@ -142,6 +142,7 @@ sites = []             # hostnames whose certificate problems are HIGH
 # key = "~/.ssh/homewatch_report"
 
 # sentry.opencode_projects = ["~/agents/helper"]   # needs "opencode_permissions"
+# sentry.sandboxed_opencode_projects = []          # run in an OS sandbox (homewatch's own agent/ is detected)
 
 # Things only you can check; shown by `sec manual`.
 [[sentry.manual]]
@@ -161,6 +162,23 @@ how = "Settings → Windows Update → Check for updates. Reboot when it asks."
 # repo = "dani-garcia/vaultwarden"
 # wan = true
 # how = "Compare with the image tag you run; update the container if older (back up its data folder first)."
+
+# ----------------------------------------------------------------- agent ----
+# Optional: run the sentry chat agent (agent/) in an OS sandbox with
+# `sudo agent/sandbox/install.sh`. Recommended if you use the agent; see
+# agent/sandbox/README.md for why. Not needed for anything else.
+[agent]
+port = 4096                 # opencode web UI/API on 127.0.0.1:<port>
+# opencode = "/usr/local/bin/opencode"   # if it's not on your PATH
+model = "local"             # "local": model server on this machine (LM Studio, Ollama)
+model_port = 1234           #   its port (LM Studio 1234, Ollama 11434)
+# model = "lan"             # model server on another machine:
+# model_host = "192.168.1.50"
+# model = "cloud"           # a cloud provider: allows the internet, never your LAN
+# Verbs the agent's tool may run. Drop "apply", "accept", "unaccept" for an
+# agent that can only explain (you then run `sec apply N` yourself).
+# broker_verbs = ["report", "wan", "finding", "manual", "accepted", "history",
+#                 "autoupdates", "scan", "help", "apply", "accept", "unaccept"]
 
 # ------------------------------------------------------------ autoupdate ----
 # Hourly, no approval: only for things you want patched promptly. Each verifies

@@ -21,6 +21,8 @@ homewatch-hostcheck = "homewatch.hostcheck:main"
 homewatch-scan = "homewatch.sentry.scan:main"
 homewatch-autoupdate = "homewatch.autoupdate:main"
 sec = "homewatch.sentry.cli:main"
+homewatch-agent-sandbox = "homewatch.agent_sandbox:main"
+homewatch-agent-broker = "homewatch.agent_broker:main"
 
 [build-system]
 requires = ["setuptools>=68"]

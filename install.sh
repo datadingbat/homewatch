@@ -49,5 +49,5 @@ loginctl show-user "$USER" -p Linger | grep -q yes || echo "   tip: sudo loginct
 echo "== Kuma monitors"
 .venv/bin/homewatch-kuma
 
-echo "== sentry agent (optional): agent/ is an opencode project; see agent/README.md"
+echo "== sentry agent (optional): sudo agent/sandbox/install.sh runs it sandboxed; see agent/README.md"
 echo "done. Open http://127.0.0.1:3001 (or your proxy URL). First scan: .venv/bin/sec scan"

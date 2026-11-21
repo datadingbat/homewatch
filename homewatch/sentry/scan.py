@@ -355,6 +355,67 @@ def check_caddy():
                 notes.append(f"couldn't check certificate for {host}: {type(e).__name__}")
 
 
+# Programs that can run other programs or write files through their own
+# arguments, and the arguments that do it. An allow rule like "find *" lets
+# those through, because opencode matches the command text, not what it does.
+# None = no safe subset: any wildcard allow is a way out.
+RUNS_OTHERS = {
+    "find": ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fls"],
+    "rg": ["--pre", "--search-zip", "-z"],
+    "sort": ["--compress-program", "-o", "--output"],
+    "awk": None, "gawk": None, "sed": None, "xargs": None, "env": None, "perl": None,
+    "python": None, "python3": None, "node": None, "tar": None,
+    "git": ["-c", "--output", "--upload-pack", "--receive-pack", "--exec", "--ext-diff", "--textconv"], "nice": None,
+    "timeout": None, "watch": None, "nohup": None, "make": None, "npx": None, "bash": None, "sh": None,
+}
+FIRST_ARG_ONLY = {"bash", "sh", "nice", "timeout", "watch", "nohup", "make", "npx"}
+
+
+def sandboxed(project: pathlib.Path) -> bool:
+    """True for homewatch's own agent when agent/sandbox is installed."""
+    here = pathlib.Path(__file__).resolve().parents[2] / "agent"
+    if project.resolve() == here and pathlib.Path("/etc/systemd/system/homewatch-agent.service").exists():
+        return True
+    return any(config.expand(p).resolve() == project.resolve() for p in S("sandboxed_opencode_projects"))
+
+
+def bash_rules(inst, an, f, bash, project):
+    if not isinstance(bash, dict):
+        return
+    allows = [p for p, v in bash.items() if v in ("allow", "ask") and p != "*"]
+    denies = [p for p, v in bash.items() if v == "deny"]
+    for pat in allows:
+        words = pat.split()
+        if not words or "*" not in pat:
+            continue
+        prog = words[0].rsplit("/", 1)[-1]
+        if prog not in RUNS_OTHERS:
+            continue
+        flags = RUNS_OTHERS[prog]
+        # "bash scripts/x.sh *" runs one script; only "bash *" is open-ended
+        if prog in FIRST_ARG_ONLY and len(words) > 1 and "*" not in words[1]:
+            continue
+        missing = flags if flags is None else [fl for fl in flags if not any(fl in d and d.split()[0].endswith(prog) for d in denies)]
+        if missing == []:
+            continue
+        how = ("deny rules for " + ", ".join(f'"{prog} *{fl}*"' for fl in missing)) if flags else \
+              f'a narrower rule (no wildcard) or "ask"'
+        F(f"permx:{inst}:{an}:{prog}", me(), "high" if bash[pat] == "allow" else "medium",
+          f"{inst} agent '{an}': \"{pat}\" can run other commands",
+          f"In {f}: {prog} can run other programs or write files through its own arguments"
+          + (f" ({', '.join(missing)})" if flags else "") + ", and opencode's rule only looks at the command text. "
+          "A manipulated model could use it to run anything as you.",
+          f"Add {how} to the bash permissions. Better still, run the agent sandboxed so a slip can't reach the rest of the machine.\n"
+          "If intended: sec accept <#> \"why\"")
+    if any("*" in p for p in allows) and not sandboxed(project):
+        F(f"permredir:{inst}:{an}", me(), "medium",
+          f"{inst} agent '{an}' can write files with output redirects",
+          f"In {f}: opencode checks a bash command's text against its rules but doesn't stop a redirect, so "
+          "an allowed \"tool *\" rule also allows \"tool ... > ~/.bashrc\". A manipulated model could overwrite any file you can write.",
+          "Run the agent in an OS sandbox so it can only write its own folders. For homewatch's agent: "
+          "sudo agent/sandbox/install.sh (see agent/sandbox/README.md).\nIf intended: sec accept <#> \"why\"")
+
+
 def check_opencode_permissions():
     try:
         import yaml
@@ -378,6 +439,7 @@ def check_opencode_permissions():
             except Exception:
                 notes.append(f"couldn't parse {f}"); continue
             for an, perm in agents.items():
+                bash_rules(inst, an, f, perm.get("bash"), path)
                 for tool, sev in (("bash", "high"), ("edit", "medium"), ("webfetch", "low"), ("external_directory", "medium")):
                     v = perm.get(tool)
                     if v == "allow" or (isinstance(v, dict) and v.get("*") == "allow"):

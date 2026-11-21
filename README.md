@@ -51,7 +51,8 @@ Pushover, no AI needed (an optional chat agent can explain the scan for you).
     - certificate expiry
     - *arr app and Plex updates
     - other Linux boxes via a read-only SSH key
-    - opencode agent permissions
+    - opencode agent permissions, including rules that let a command run
+      other programs (`find -exec`, `sed`, `git --output`…) and the output-redirect gap
   - **internet-facing** services you name get one severity level more; their
     updates are HIGH and turn the Security monitor red
 - **Auto-updates (optional, hourly)** for the things you want patched without
@@ -139,8 +140,10 @@ the do-it-yourself steps and the option to have it apply the fix.
 See [`agent/README.md`](agent/README.md).
 
 opencode's permissions are checked by opencode itself, not by the operating
-system. For defense in depth, run it as a user without broad sudo. See
-*Security notes* below.
+system, and that check has gaps: output redirects (`sec.sh report > ~/.bashrc`)
+get through. If you use the agent, run it in the OS sandbox:
+`sudo agent/sandbox/install.sh`. See
+[`agent/sandbox/README.md`](agent/sandbox/README.md).
 
 ## Files
 
@@ -149,6 +152,8 @@ system. For defense in depth, run it as a user without broad sudo. See
 | `~/.config/homewatch/config.toml` | your settings (start from `config.example.toml`) |
 | `~/.config/homewatch/*.env` | secrets, mode 600: `pushover.env`, `secrets.env` (app API keys), `kuma.env`, `push.env` (written for you) |
 | `~/.config/homewatch/accepted.json` | findings you accepted |
+| `~/.config/homewatch/agent.env` | optional: `OPENCODE_SERVER_PASSWORD` for the sandboxed agent |
+| `~/.local/share/homewatch-agent/` | the sandboxed agent's private opencode folders |
 | `~/.local/state/homewatch/` | scan results, relay spool + log, auto-update log |
 | `kuma/data/` | Uptime Kuma's database |
 
@@ -162,8 +167,11 @@ system. For defense in depth, run it as a user without broad sudo. See
   packages, `docker compose pull/up` of a named service, `chmod 600` inside your
   home folder.
 - If you use the chat agent: a model can be tricked by text it reads
-  (prompt injection). The agent only sees `sec` output, and every change needs
-  your approval. Still, keep the user that runs it away from `NOPASSWD: ALL`.
+  (prompt injection). The agent only sees `sec` output, and opencode asks you
+  before every change, but opencode's own check can be bypassed. Run it with
+  `agent/sandbox`, which lets the operating system enforce the boundary: no
+  files outside the repo, no sudo or docker, no network except the model,
+  and its one tool limited to `sec` verbs.
 
 ## License
 

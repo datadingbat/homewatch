@@ -5,3 +5,4 @@ kuma/data/
 # never commit your real config or secrets
 config.toml
 *.env
+agent/sandbox/build/
