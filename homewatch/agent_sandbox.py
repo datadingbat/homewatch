@@ -146,6 +146,9 @@ def agent_unit(cfg: dict) -> str:
         "BindPaths=/run/homewatch-agent:/run/agent-tool",
         "InaccessiblePaths=/run/user -/run/docker.sock -/run/containerd -/var/snap/lxd -/var/lib/lxd -/run/lxd",
         "InaccessiblePaths=-/var/log -/run/log -/root -/etc/caddy",
+        # ProtectSystem=strict leaves /home and /run writable: other people's homes, Homebrew's
+        # programs (which the broker and you run outside the sandbox), other services' sockets.
+        "ReadOnlyPaths=-/home /run",
         "PrivateDevices=yes",
         "ProtectKernelTunables=yes",
         "ProtectKernelModules=yes",

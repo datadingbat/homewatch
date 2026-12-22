@@ -51,12 +51,11 @@ Remove with `sudo agent/sandbox/uninstall.sh`.
 
 ## What it doesn't do
 
-- **The broker can't ask you anything.** opencode asks before `apply`, `accept`
-  and `unaccept`, but an agent that got past opencode's check could call them
-  through the broker without asking. That's still limited to the fixes the
-  scanner generated: package upgrades, `docker compose pull/up` of a named
-  service, `chmod 600`. To rule it out, drop those three from
-  `agent.broker_verbs`. The agent then explains, and you run `sec apply N`.
+- **The broker can't ask you anything**, so by default it refuses `apply`,
+  `accept` and `unaccept`: the agent explains, and you run `sec apply N`. If you
+  add them to `agent.broker_verbs`, only opencode's prompt stands in the way.
+  An agent that gets past it could then run the scanner's fixes, or accept a
+  finding so that it no longer raises an alert.
 - **Redirects still work inside**, but they only reach the agent's own folders.
 - **A cloud model's API key is inside.** `install.sh` copies opencode's
   `auth.json` into the agent's private folder, because the agent needs it.

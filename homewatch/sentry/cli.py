@@ -1,6 +1,6 @@
 """homewatch-sec — read the security scan, and apply a fix only for a finding
-the scanner marked fixable, only when called with `apply` (the sentry agent's
-permissions make you approve that)."""
+the scanner marked fixable, only when called with `apply` (the sandboxed sentry
+agent can't: its broker refuses the verbs that change something)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -119,7 +119,7 @@ def finding(args):
         print("\nwhat it means:\n" + f["detail"])
     print("\nto do it yourself:\n" + f["manual"])
     if f.get("fix"):
-        print(f"\nI can do it for you (you approve): sec apply {r['findings'].index(f) + 1}")
+        print(f"\nautomatic fix (the owner runs it): sec apply {r['findings'].index(f) + 1}")
         print("which runs: " + describe_fix(f["fix"]))
     else:
         print("\nNo automatic fix for this one; the steps above are the way.")
@@ -192,7 +192,7 @@ def apply(args):
     k = fix["kind"]
     if k == "apt":
         pk = [p for p in fix["packages"] if all(c.isalnum() or c in "+-.:" for c in p)]
-        cmd = ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "--only-upgrade", *pk]
+        cmd = ["sudo", "-n", config.ROOT_HELPER, "apt-upgrade", *pk]
     elif k == "brew":
         cmd = [fix.get("brew", "brew"), "upgrade", fix["formula"]]
     elif k == "container":
@@ -256,7 +256,7 @@ Look (no prompt):
   history [N]           counts from the last N scans
   autoupdates [N]       what the hourly auto-updater did
   scan                  start a new scan in the background (5–10 min)
-Change (you approve each):
+Change (the owner runs these; refused from the agent's sandbox):
   apply <#>             run the automatic fix for one finding (updates, chmod)
   accept <#> "why"      mark a finding as known and OK
   unaccept <id>         undo an accept"""

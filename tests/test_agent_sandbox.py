@@ -69,6 +69,21 @@ class TestBroker(unittest.TestCase):
         self.assertIsNotNone(agent_broker.check({"script": "sec.sh", "args": ["apply", "1"]}, {"report"}))
 
 
+class TestDefaultsCantHideFindings(unittest.TestCase):
+    V = set(config.DEFAULTS["agent"]["broker_verbs"])
+
+    def test_changing_verbs_are_refused_by_default(self):
+        for verb in ("apply", "accept", "unaccept"):
+            why = agent_broker.check({"script": "sec.sh", "args": [verb, "1", "x"]}, self.V)
+            self.assertIn("owner only", why or "")
+
+    def test_example_config_does_not_add_them(self):
+        self.assertEqual(self.V, set(cfg_with()["agent"]["broker_verbs"]))
+
+    def test_owner_can_still_opt_in(self):
+        self.assertIsNone(agent_broker.check({"script": "sec.sh", "args": ["accept", "1", "x"]}, self.V | {"accept"}))
+
+
 class TestUnits(unittest.TestCase):
     def setUp(self):
         self.oc = shutil.which("opencode") or "/bin/true"
@@ -83,6 +98,7 @@ class TestUnits(unittest.TestCase):
     def test_local(self):
         u = self.unit("")
         self.assertIn("IPAddressDeny=any", u)
+        self.assertIn("\nReadOnlyPaths=-/home /run\n", u)     # strict doesn't cover these
         self.assertIn("IPAddressAllow=localhost\n", u)
         self.assertIn("--clear-groups --no-new-privs", u)
         self.assertIn(f"InaccessiblePaths=-{agent_sandbox.REPO}/kuma/data", u)

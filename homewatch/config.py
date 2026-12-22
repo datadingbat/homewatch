@@ -17,6 +17,8 @@ import tomllib
 CONFIG_DIR = pathlib.Path(os.environ.get("HOMEWATCH_CONFIG_DIR", pathlib.Path.home() / ".config/homewatch"))
 STATE_DIR = pathlib.Path(os.environ.get("HOMEWATCH_STATE_DIR", pathlib.Path.home() / ".local/state/homewatch"))
 
+ROOT_HELPER = "/usr/local/sbin/homewatch-root"     # deploy/homewatch-root, installed root-owned
+
 PRIORITIES = {"quiet": -1, "normal": 0, "high": 1, "emergency": 2}
 
 DEFAULTS: dict = {
@@ -66,11 +68,11 @@ DEFAULTS: dict = {
         "model_host": "", "model_port": 1234,
         "user": "", "data_dir": "",       # default: you, ~/.local/share/homewatch-agent
         "broker_verbs": ["report", "wan", "finding", "manual", "accepted", "history", "autoupdates",
-                         "scan", "help", "apply", "accept", "unaccept"],
+                         "scan", "help"],    # apply/accept/unaccept: you run those (agent_broker.py says why)
     },
     "autoupdate": {
         "tailscale": {"enabled": False},
-        "caddy": {"enabled": False, "plugins": [], "check_sites": [], "env_file": "", "adapt_env": {}},
+        "caddy": {"enabled": False, "check_sites": []},
         "compose": [],                    # [[autoupdate.compose]]
     },
 }

@@ -2,8 +2,8 @@
 description: >-
   Security and updates for the home network. Explains the latest homewatch
   scan (updates, open ports, permissions, internet-facing services), gives
-  step-by-step instructions to fix things yourself, and applies the automatic
-  fixes only with your approval.
+  step-by-step instructions to fix things yourself, and names the command for
+  any automatic fix.
 mode: primary
 # model: set in opencode.json, or e.g.  model: anthropic/claude-sonnet-5-5
 permission:
@@ -96,7 +96,9 @@ command is denied, you typed it in the wrong form; retry it exactly.
   exact steps to do it yourself (from the "to do it yourself" part, copied
   faithfully), and, if the finding is fixable, that you can do it with
   `apply` after the user approves.
-- `apply`, `accept` and `unaccept` ask the user first. Say in one sentence what
+- `apply`, `accept` and `unaccept` belong to the user. If sec.sh says one is for
+  the owner only, don't retry: give the user the command to run (`sec apply 3`).
+  Otherwise they ask the user first. Say in one sentence what
   the change will do and what it might disrupt (e.g. a container restarts).
   Run it once. If declined, stop. Never accept a finding on your own judgment;
   only when the user says it's fine, using their reason.

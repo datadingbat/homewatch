@@ -3,9 +3,10 @@ current without asking. Every step verifies and rolls back on failure.
 
 [autoupdate.tailscale]  enabled = true
     apt package from pkgs.tailscale.com (only that repo is refreshed).
-[autoupdate.caddy]      enabled = true, plugins = [...], check_sites = [...]
-    Downloads the new release from caddyserver.com's build service WITH your
-    plugins (e.g. a DNS provider), checks version + modules + that your
+[autoupdate.caddy]      enabled = true, check_sites = [...]
+    The root-owned helper (deploy/homewatch-root) downloads the new release from
+    caddyserver.com's build service WITH your plugins (set in the root-owned
+    /etc/homewatch/caddy.json, e.g. a DNS provider), checks version + modules + that your
     Caddyfile still adapts, swaps the binary, restarts, checks your sites, and
     restores the old binary if anything fails. If you use plugins, hold the apt
     package (sudo apt-mark hold caddy): the stock build can't run your config.
@@ -27,9 +28,7 @@ import pathlib
 import re
 import shutil
 import subprocess
-import tempfile
 import time
-import urllib.parse
 import urllib.request
 
 from . import config
@@ -95,7 +94,9 @@ def tailscale():
 # -------------------------------------------------------------------- caddy ----
 def caddy():
     c = CFG["autoupdate"]["caddy"]
-    caddyfile = CFG["sentry"]["caddy"]["caddyfile"]
+    old = [k for k in ("plugins", "required_modules", "env_file", "adapt_env", "arch") if c.get(k)]
+    if old:     # never silently install a build without the plugins someone had configured here
+        log("caddy", "FAILED", f"move {', '.join(old)} from config.toml to /etc/homewatch/caddy.json (see deploy/homewatch-root)"); return
     bin_path = shutil.which("caddy") or "/usr/bin/caddy"
     cur = re.match(r"v(\S+)", sh([bin_path, "version"]).stdout.strip())
     if not cur:
@@ -107,42 +108,20 @@ def caddy():
         log("caddy", "skipped", f"couldn't look up the latest release: {type(e).__name__}"); return
     if vkey(latest) <= vkey(cur) or re.search(r"[a-z]", latest):     # skip betas/RCs
         return
-    q = urllib.parse.urlencode([("os", "linux"), ("arch", c.get("arch", "amd64")), ("version", "v" + latest)]
-                               + [("p", p) for p in c.get("plugins", [])])
-    tmpdir = pathlib.Path(tempfile.mkdtemp(prefix="caddy-up-"))
-    new = tmpdir / "caddy"
-    try:
-        r = sh(["curl", "-sSfL", "--max-time", "300", "-o", str(new), f"https://caddyserver.com/api/download?{q}"], timeout=320)
-        if r.returncode != 0:
-            log("caddy", "skipped", f"download of {latest} failed (will retry next hour)"); return
-        new.chmod(0o755)
-        v, mods = sh([str(new), "version"]).stdout, sh([str(new), "list-modules"]).stdout
-        missing = [m for m in c.get("required_modules", []) if m not in mods]
-        if f"v{latest}" not in v or missing:
-            log("caddy", "FAILED", f"downloaded build of {latest} is wrong (version, or missing {missing}) — not installed"); return
-        env = " ".join(f"{k}={shlex_q(v)}" for k, v in c.get("adapt_env", {}).items())
-        src = f"set -a; . {shlex_q(c['env_file'])}; set +a; " if c.get("env_file") else ""
-        adapt = sh(["sudo", "-n", "sh", "-c", f"{src}{env} {new} adapt --config {shlex_q(caddyfile)} >/dev/null"])
-        if adapt.returncode != 0:
-            log("caddy", "FAILED", f"{latest} can't read the Caddyfile — not installed: {adapt.stderr.strip()[:200]}"); return
-        backup = f"{bin_path}.prev-{cur}"
-        for s in (["sudo", "-n", "cp", "-p", bin_path, backup],
-                  ["sudo", "-n", "install", "-m", "0755", "-o", "root", "-g", "root", str(new), bin_path],
-                  ["sudo", "-n", "systemctl", "restart", "caddy"]):
-            if sh(s, timeout=120).returncode != 0:
-                break
-        time.sleep(6)
-        if sh("systemctl is-active caddy").stdout.strip() == "active" and all(site_ok(h) for h in c.get("check_sites", [])):
-            log("caddy", "updated", f"{cur} → {latest} (previous binary kept at {backup})")
-            return
-        sh(["sudo", "-n", "cp", "-p", backup, bin_path])
-        sh(["sudo", "-n", "systemctl", "restart", "caddy"])
-        time.sleep(6)
-        back = sh("systemctl is-active caddy").stdout.strip() == "active"
-        log("caddy", "FAILED", f"{latest} didn't come up healthy; rolled back to {cur} — Caddy is "
-            f"{'running again' if back else 'STILL DOWN: sudo journalctl -u caddy -n 50'}")
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+    # The root helper downloads and checks the build itself (settings: /etc/homewatch/caddy.json).
+    r = sh(["sudo", "-n", config.ROOT_HELPER, "caddy-update", latest], timeout=600)
+    time.sleep(6)
+    now = sh([bin_path, "version"]).stdout.strip()
+    if not now.startswith(f"v{latest}"):
+        log("caddy", "FAILED", f"{latest} not installed, still on {cur}: {r.stderr.strip()[-200:]}"); return
+    if r.returncode == 0 and sh("systemctl is-active caddy").stdout.strip() == "active" and all(site_ok(h) for h in c.get("check_sites", [])):
+        log("caddy", "updated", f"{cur} → {latest} (previous binary kept at {bin_path}.prev)")
+        return
+    sh(["sudo", "-n", config.ROOT_HELPER, "caddy-rollback"], timeout=120)
+    time.sleep(6)
+    back = sh("systemctl is-active caddy").stdout.strip() == "active"
+    log("caddy", "FAILED", f"{latest} didn't come up healthy; rolled back to {cur} — Caddy is "
+        f"{'running again' if back else 'STILL DOWN: sudo journalctl -u caddy -n 50'}")
 
 
 def shlex_q(s):

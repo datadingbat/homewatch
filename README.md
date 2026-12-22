@@ -131,10 +131,14 @@ curl -s -XPOST 127.0.0.1:3002/alert -H 'content-type: application/json' \
 ## The optional chat agent
 
 `agent/` is an [opencode](https://opencode.ai) project for **sentry**, an agent
-that answers "anything wrong?" from the latest scan. It always gives you both
-the do-it-yourself steps and the option to have it apply the fix.
-- It can run nothing but `scripts/sec.sh`: reading verbs freely; `apply`,
-  `accept` and `unaccept` only after you approve.
+that answers "anything wrong?" from the latest scan and gives you the steps to
+fix each thing, or the `sec apply` command that does it for you.
+- It can run nothing but `scripts/sec.sh`.
+- In the OS sandbox (recommended), it can only read findings and start a scan.
+  The verbs that change something (`apply`, `accept`, `unaccept`) are refused
+  outside its control; you run those yourself.
+- Without the sandbox, opencode asks you before those three verbs. That prompt
+  is a convenience, not a boundary: it can be bypassed.
 - It can't read files, browse or run other commands.
 
 See [`agent/README.md`](agent/README.md).
@@ -167,11 +171,13 @@ get through. If you use the agent, run it in the OS sandbox:
   packages, `docker compose pull/up` of a named service, `chmod 600` inside your
   home folder.
 - If you use the chat agent: a model can be tricked by text it reads
-  (prompt injection). The agent only sees `sec` output, and opencode asks you
-  before every change, but opencode's own check can be bypassed. Run it with
-  `agent/sandbox`, which lets the operating system enforce the boundary: no
-  files outside the repo, no sudo or docker, no network except the model,
-  and its one tool limited to `sec` verbs.
+  (prompt injection), and opencode's own permission check can be bypassed. Run
+  it with `agent/sandbox`, which lets the operating system enforce the limits:
+  no files outside the repo, no sudo or docker, no network except the model,
+  and its one tool limited to `sec` verbs that change nothing.
+- `apply` and `accept` need you: the sandboxed agent can't run them unless you
+  add them to `agent.broker_verbs`. The agent can still be wrong or misled about
+  what a finding means, so check `sec report` yourself for anything that matters.
 
 ## License
 

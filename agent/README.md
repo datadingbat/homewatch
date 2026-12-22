@@ -1,9 +1,9 @@
 # sentry agent (optional)
 
 An [opencode](https://opencode.ai) agent that answers "anything wrong?" from
-the latest scan. It can only run `scripts/sec.sh` (read verbs freely; `apply`,
-`accept` and `unaccept` ask you first) and can't read files, browse the web or
-run anything else.
+the latest scan. Its only tool is `scripts/sec.sh`. In the sandbox it can read
+findings and start a scan; `apply`, `accept` and `unaccept` are refused and you
+run them yourself. Without the sandbox, opencode asks you before those three.
 
     sudo agent/sandbox/install.sh   # recommended: sandboxed web UI/API on 127.0.0.1:[agent].port
     cd agent && opencode            # or a terminal session, unsandboxed

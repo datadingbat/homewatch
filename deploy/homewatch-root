@@ -1,0 +1,128 @@
+#!/usr/bin/python3 -I
+"""homewatch-root: the only program homewatch runs as root through sudo, apart from
+a few fixed commands. Install it root-owned, so your user can't edit it:
+
+    sudo install -o root -g root -m 0755 deploy/homewatch-root /usr/local/sbin/homewatch-root
+
+    homewatch-root apt-upgrade PKG...     upgrade packages that are already installed
+    homewatch-root caddy-update X.Y.Z     download, check, swap in and restart Caddy
+    homewatch-root caddy-rollback         put the previous Caddy binary back
+
+Why not sudoers wildcards: in sudoers, `*` in arguments also matches spaces, so
+`apt-get install ... *` allows `-o` options that run commands, and
+`sh -c *caddy adapt*` allows any command at all.
+
+caddy-update downloads the binary itself, as root, from caddyserver.com. It never
+installs or runs a file your user could have written. Its settings are root-owned
+too: /etc/homewatch/caddy.json, all keys optional:
+    {"plugins": ["github.com/caddy-dns/cloudflare"], "required_modules": ["dns.providers.cloudflare"],
+     "caddyfile": "/etc/caddy/Caddyfile", "binary": "/usr/bin/caddy", "arch": "amd64",
+     "user": "caddy", "adapt_env": {"CF_API_TOKEN": "x"}}
+"""
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+
+CONF = "/etc/homewatch/caddy.json"
+PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+PKG = re.compile(r"[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?")
+VERSION = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}")
+DEFAULTS = {"plugins": [], "required_modules": [], "caddyfile": "/etc/caddy/Caddyfile",
+            "binary": "/usr/bin/caddy", "arch": "amd64", "user": "caddy", "adapt_env": {}}
+
+
+def check_packages(args):
+    # apt reads a trailing + or - as install/remove, and a leading - as an option
+    bad = [a for a in args if not PKG.fullmatch(a) or a.endswith("-") or (a.endswith("+") and not a.endswith("++"))]
+    if not args or bad:
+        sys.exit("apt-upgrade: not a package name: " + " ".join(map(repr, bad)) if bad else "apt-upgrade: name a package")
+    return args
+
+
+def check_version(args):
+    if len(args) != 1 or not VERSION.fullmatch(args[0]):
+        sys.exit("caddy-update: needs one version, like 2.11.9")
+    return args[0]
+
+
+def run(cmd, env=None, **kw):
+    return subprocess.run(cmd, env={"PATH": PATH, "LANG": "C.UTF-8", **(env or {})}, stdin=subprocess.DEVNULL, **kw)
+
+
+def conf():
+    try:
+        fd = os.open(CONF, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return dict(DEFAULTS)
+    with os.fdopen(fd) as f:
+        st = os.fstat(f.fileno())
+        if st.st_uid != 0 or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            sys.exit(f"{CONF} must be owned by root and writable only by root")
+        c = json.load(f)
+    unknown = set(c) - set(DEFAULTS)
+    if unknown:
+        sys.exit(f"{CONF}: unknown setting {', '.join(sorted(unknown))}")
+    return {**DEFAULTS, **c}
+
+
+def restart():
+    return run(["systemctl", "restart", "caddy"]).returncode
+
+
+def caddy_update(version):
+    c = conf()
+    q = urllib.parse.urlencode([("os", "linux"), ("arch", c["arch"]), ("version", "v" + version)] + [("p", p) for p in c["plugins"]])
+    d = tempfile.mkdtemp(prefix=".homewatch-caddy-", dir=os.path.dirname(c["binary"]))   # root-only (0700), same filesystem
+    try:
+        new = os.path.join(d, "caddy")
+        with urllib.request.urlopen(f"https://caddyserver.com/api/download?{q}", timeout=300) as r, open(new, "wb") as f:
+            shutil.copyfileobj(r, f)
+        os.chmod(new, 0o755)
+        os.chmod(d, 0o711)              # the checks below run as Caddy's own user, not root
+        as_caddy = ["runuser", "-u", c["user"], "--"]
+        v = run([*as_caddy, new, "version"], capture_output=True, text=True).stdout.split()
+        mods = run([*as_caddy, new, "list-modules"], capture_output=True, text=True).stdout.split()
+        missing = [m for m in c["required_modules"] if m not in mods]
+        if not v or v[0] != "v" + version or missing:
+            sys.exit(f"downloaded build is wrong (version {v[:1]}, missing {missing}); not installed")
+        a = run([*as_caddy, new, "adapt", "--config", c["caddyfile"]], env=c["adapt_env"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if a.returncode:
+            sys.exit("the new build can't read the Caddyfile; not installed: " + a.stderr.strip()[-200:])
+        shutil.copy2(c["binary"], c["binary"] + ".prev")
+        os.replace(new, c["binary"])
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return restart()
+
+
+def caddy_rollback():
+    b = conf()["binary"]
+    if not os.path.exists(b + ".prev"):
+        sys.exit("no previous Caddy binary to go back to")
+    shutil.copy2(b + ".prev", b + ".tmp")
+    os.replace(b + ".tmp", b)
+    return restart()
+
+
+def main(argv):
+    verb, args = (argv[0] if argv else ""), argv[1:]
+    if verb == "apt-upgrade":
+        return run(["apt-get", "install", "-y", "-q", "--only-upgrade", "--", *check_packages(args)],
+                   env={"DEBIAN_FRONTEND": "noninteractive"}).returncode
+    if verb == "caddy-update":
+        return caddy_update(check_version(args))
+    if verb == "caddy-rollback" and not args:
+        return caddy_rollback()
+    sys.exit("usage: homewatch-root apt-upgrade PKG... | caddy-update X.Y.Z | caddy-rollback")
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    sys.exit(main(sys.argv[1:]))

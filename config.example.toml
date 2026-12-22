@@ -175,10 +175,11 @@ model_port = 1234           #   its port (LM Studio 1234, Ollama 11434)
 # model = "lan"             # model server on another machine:
 # model_host = "192.168.1.50"
 # model = "cloud"           # a cloud provider: allows the internet, never your LAN
-# Verbs the agent's tool may run. Drop "apply", "accept", "unaccept" for an
-# agent that can only explain (you then run `sec apply N` yourself).
+# Verbs the agent's tool may run. "apply", "accept" and "unaccept" are left out: the
+# agent explains, you run `sec apply N`. If you add them, only opencode's own prompt asks
+# you first, and that can be bypassed: the agent could then accept (hide) a finding.
 # broker_verbs = ["report", "wan", "finding", "manual", "accepted", "history",
-#                 "autoupdates", "scan", "help", "apply", "accept", "unaccept"]
+#                 "autoupdates", "scan", "help"]
 
 # ------------------------------------------------------------ autoupdate ----
 # Hourly, no approval: only for things you want patched promptly. Each verifies
@@ -188,11 +189,9 @@ enabled = false
 
 [autoupdate.caddy]
 enabled = false
-plugins = []                     # e.g. ["github.com/caddy-dns/cloudflare"] (then: sudo apt-mark hold caddy)
-required_modules = []            # e.g. ["dns.providers.cloudflare"]: refuse a build without them
+# Needs deploy/homewatch-root (see deploy/sudoers.example). Plugins, required modules and
+# placeholder env values go in root-owned /etc/homewatch/caddy.json: see that script.
 check_sites = []                 # hostnames that must answer after the swap, e.g. ["example.com"]
-env_file = ""                    # sourced before `caddy adapt` if your Caddyfile uses {env.X}
-adapt_env = {}                   # e.g. { CF_API_TOKEN = "x" }: placeholders so adapt can run
 
 # A compose service whose image is pinned to x.y.z in an env file. Same major only.
 # [[autoupdate.compose]]

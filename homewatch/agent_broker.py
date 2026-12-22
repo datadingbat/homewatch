@@ -6,10 +6,12 @@ real `sec <verb> args...` (no shell) only if <verb> is in agent.broker_verbs,
 streams stdout/stderr back, and logs every call to the journal
 (`journalctl -u homewatch-agent-broker`).
 
-The broker can't ask you anything, so it doesn't know about opencode's `ask`
-rules. If you want an agent that gets past opencode's check to be unable to
-change anything, remove apply/accept/unaccept from agent.broker_verbs (the
-agent then only explains, and you run `sec apply N` yourself).
+The broker can't ask you anything, and opencode's `ask` prompt is not a
+boundary. So by default the verbs that change something (apply, accept,
+unaccept) are not allowed here: the agent explains, and you run `sec apply N`
+yourself. If you add them to agent.broker_verbs, an agent that gets past
+opencode's prompt can use them without your approval, including `accept`, which
+stops a finding from raising an alert.
 
 Wire format (one connection per call):
   client -> broker: one JSON line {"script", "args", "stdin_len"}, then stdin
@@ -38,6 +40,7 @@ SEC = REPO / ".venv/bin/sec"
 MAX_ARGS, MAX_ARG_LEN, MAX_STDIN = 50, 16 * 1024, 1024 * 1024
 CALL_TIMEOUT = 30 * 60
 CONCURRENCY = 2
+OWNER_VERBS = {"apply", "accept", "unaccept"}   # they change something
 
 
 def log(msg: str) -> None:
@@ -52,6 +55,8 @@ def check(req: dict, verbs: set[str]) -> str | None:
     if not (isinstance(args, list) and 1 <= len(args) <= MAX_ARGS
             and all(isinstance(x, str) and len(x) <= MAX_ARG_LEN and "\0" not in x for x in args)):
         return "bad arguments"
+    if args[0] not in verbs and args[0] in OWNER_VERBS:
+        return f"{args[0]!r} is for the owner only. Don't retry; ask them to run it: sec {args[0]} ..."
     if args[0] not in verbs:
         return f"verb {args[0]!r} isn't allowed (agent.broker_verbs)"
     return None
